@@ -13,6 +13,7 @@ body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-
 main{max-width:720px;margin:0 auto;padding:16px}
 h1{font-size:20px;margin:4px 0 14px}
 .in{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.star{color:var(--wn)}
 label{font-size:13px;color:var(--mu);display:block;margin-bottom:4px}
 input{width:100%;box-sizing:border-box;padding:12px;font-size:18px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx)}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -30,9 +31,10 @@ input{width:100%;box-sizing:border-box;padding:12px;font-size:18px;border:1px so
 <div class="in">
 <div><label for="y">Model year</label><input id="y" type="number" inputmode="numeric" placeholder="2022"></div>
 <div><label for="v">Car value (USD)</label><input id="v" type="number" inputmode="numeric" placeholder="35000"></div>
+<div style="display:flex;align-items:flex-end"><label style="display:flex;align-items:center;gap:10px;font-size:16px;color:var(--tx);margin:0;padding:12px 0"><input id="ev" type="checkbox" style="width:22px;height:22px;margin:0"> Electric / Chinese car</label></div>
 </div>
 <div id="out"></div>
-<div class="hint">Premium = value × rate, but never below the plan's minimum premium. Vehicle age = current year − model year. Standard II: add USD 45 for compulsory BI, and electric cars +15% (min 690) need approval.</div>
+<div class="hint">Premium = value × rate, but never below the plan's minimum premium. Vehicle age = 2027 − model year. Standard II: add USD 45 for compulsory BI, and electric cars +15% (min 690) need approval.</div>
 </main>
 <script>
 var NOW=new Date().getFullYear();
@@ -50,16 +52,31 @@ function lux(y,v){
  if(y<2022||y>2026)return{na:"Only 2022–2026"};
  return[{name:"Motor Luxury",rate:v<=50000?2.89:2.57,min:710}];
 }
-function prem(y,v){
- var a=NOW-y,out=[];
- var ab=[[0,2],[3,3],[4,4],[5,6],[7,7],[8,9],[10,15]];
- var R=[[2.90,2.60,2.50],[2.90,2.70,2.50],[3.20,2.85,2.70],[3.20,2.85,2.80],[3.65,3.20,2.80],[3.65,3.20,2.90],[4.10,3.75,3.20]];
- var i=yband(a,ab),j=idx(v,[50000,100000,300000]);
- if(i>=0&&j>=0)out.push({name:"All Risk Premium – without dealer repair",rate:R[i][j],min:690});
- var D=[[3.20,3.20,3.20,2.80,2.70],[null,3.20,3.20,2.85,2.70],[null,3.55,3.40,2.85,2.70],[null,3.75,3.55,2.90,2.80],[null,null,3.75,3.20,2.90]];
- var k=idx(v,[20000,35000,50000,100000,300000]);
- if(a>=0&&a<=4&&k>=0&&D[a][k]!=null)out.push({name:"All Risk Premium – with dealer repair",rate:D[a][k],min:810});
- return out.length?out:{na:"Not available for this age/value"};
+function tbl(name,age,edges,rows,stars,min,v){
+ var i=rows.t.length?yband(age,rows.t):-1,j=idx(v,edges);
+ if(i<0||j<0)return{name:name,na:i<0?"Car age not covered":"Value not covered"};
+ var r=rows.r[i][j];if(r==null)return{name:name,na:"N/A for this age/value"};
+ var st=stars&&stars.indexOf(i+","+j)>=0;
+ return{name:name,rate:r,min:min,note:st?"* subject to clean claim history":""};
+}
+var AB1=[[0,2],[3,3],[4,4],[5,6],[7,7],[8,9],[10,15]];
+var AB0=[[0,0],[1,1],[2,2],[3,3],[4,4]];
+var ABE=[[0,2],[3,3],[4,4],[5,6],[7,7],[8,9],[10,10]];
+function inf(y,v,A){
+ var a=A.py-y,out=[];
+ var x=tbl("Infinite – without dealer repair",a,[50000,100000,300000],{t:AB1,r:[[2.89,2.57,2.46],[2.89,2.68,2.46],[3.21,2.84,2.68],[3.21,2.84,2.78],[3.64,3.21,2.78],[3.64,3.21,2.89],[4.07,3.75,3.21]]},null,735,v);
+ out.push(x);
+ x=tbl("Infinite – with dealer repair",a,[20000,35000,50000,100000,300000],{t:AB0,r:[[3.21,3.21,3.21,2.78,2.68],[null,3.21,3.21,2.84,2.68],[null,3.53,3.37,2.84,2.68],[null,3.75,3.53,2.89,2.78],[null,null,3.75,3.21,2.89]]},["3,1","4,2","4,3","4,4"],835,v);
+ out.push(x);
+ return out;
+}
+function elec(y,v,A){
+ var a=A.py-y,out=[];
+ var x=tbl("Electric & Chinese – without dealer repair",a,[20000,50000,75000,100000,300000],{t:ABE,r:[[3.64,3.64,3.10,3.10,2.57],[4.28,3.80,3.32,3.32,2.89],[4.49,4.07,3.42,3.42,2.89],[4.49,4.07,3.42,3.42,3.32],[5.08,4.82,4.60,4.55,4.28],[5.08,4.82,4.60,4.60,4.55],[5.62,5.35,5.24,5.14,5.03]]},null,800,v);
+ out.push(x);
+ x=tbl("Electric & Chinese – with dealer repair",a,[20000,35000,50000,75000,100000,300000],{t:AB0,r:[[4.82,4.55,4.49,3.48,3.21,3.10],[null,4.55,4.49,3.48,3.21,3.10],[null,4.71,4.71,3.64,3.42,3.10],[null,4.71,4.71,3.64,3.42,3.37],[null,null,5.03,4.07,3.64,3.37]]},["3,1","4,2","4,3","4,4","4,5"],900,v);
+ out.push(x);
+ return out;
 }
 function std(y,v){
  if(v>100000)return{na:"Referral (value > 100k)"};
@@ -67,29 +84,29 @@ function std(y,v){
  if(i<0)return{na:"Year not in tariff"};
  var R=[[2.41,2.14,1.93],[3.21,2.89,2.68],[3.75,3.48,3.21],[4.02,3.75,3.48]];
  var r=R[i][idx(v,[25000,50000,100000])],out=[{name:"Standard Plan",rate:r,min:570}];
- if(y>=2023)out.push({name:"Standard Plan – agency repair",rate:+(r+0.54).toFixed(2),min:570});
- return out;
+  return out;
 }
 function money(n){return"$"+n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
 function run(){
  var y=parseInt(document.getElementById("y").value),v=parseFloat(document.getElementById("v").value),o=document.getElementById("out");
- if(!y||!v||y>NOW){o.innerHTML="";return}
- var res=[],nas=[];
- [[std2,"Standard II"],[lux,"Motor Luxury"],[prem,"All Risk Premium"],[std,"Standard Plan"]].forEach(function(p){
-  var r=p[0](y,v);
-  if(r.na)nas.push({name:p[1],na:r.na});
-  else r.forEach(function(x){var raw=v*x.rate/100;x.raw=raw;x.final=Math.max(raw,x.min);x.minApplied=raw<x.min;res.push(x)});
- });
- res.sort(function(a,b){return a.final-b.final});
+ var py=2027,A={py:py},isEv=document.getElementById("ev").checked;
+ if(!y||!v||y>py){o.innerHTML="";return}
+ var plans=isEv?[[elec,"Electric & Chinese Plan"]]:[[std,"Standard Plan"],[std2,"Standard II"],[inf,"Infinite Plan"],[lux,"Motor Luxury"]];
  var h="";
- res.forEach(function(x,i){
-  h+='<div class="card'+(i==0?" best":"")+'"><div><div class="n">'+x.name+'</div><div class="s">Rate '+x.rate.toFixed(2)+'% → '+money(x.raw)+(x.minApplied?' <span class="min">· minimum '+money(x.min)+' applied</span>':'')+'</div></div><div class="p">'+money(x.final)+'</div></div>';
+ plans.forEach(function(p){
+  var r=p[0](y,v,A);
+  if(r.na){h+='<div class="card na"><div class="n">'+p[1]+'</div><div class="p">'+r.na+'</div></div>';return}
+  r.forEach(function(x){
+   if(x.na){h+='<div class="card na"><div class="n">'+x.name+'</div><div class="p">'+x.na+'</div></div>';return}
+   var raw=v*x.rate/100,fin=Math.max(raw,x.min);
+   h+='<div class="card"><div><div class="n">'+x.name+'</div><div class="s">Rate '+x.rate.toFixed(2)+'% → '+money(raw)+(raw<x.min?' <span class="min">· minimum '+money(x.min)+' applied</span>':'')+(x.note?' <span class="star">· '+x.note+'</span>':'')+'</div></div><div class="p">'+money(fin)+'</div></div>';
+  });
  });
- nas.forEach(function(x){h+='<div class="card na"><div class="n">'+x.name+'</div><div class="p">'+x.na+'</div></div>'});
  o.innerHTML=h;
 }
 document.getElementById("y").addEventListener("input",run);
 document.getElementById("v").addEventListener("input",run);
+document.getElementById("ev").addEventListener("change",run);
 </script>
 </body>
 </html>
